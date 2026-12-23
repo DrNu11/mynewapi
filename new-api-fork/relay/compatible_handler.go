@@ -226,11 +226,21 @@ func normalizeMinimaxDeepSeekError(info *relaycommon.RelayInfo, apiErr *types.Ne
 	if !strings.HasPrefix(strings.ToLower(info.OriginModelName), "deepseek-v4-") {
 		return apiErr
 	}
-	if !strings.HasPrefix(strings.ToLower(info.UpstreamModelName), "minimax-") {
+	mappedMiniMax := strings.Contains(strings.ToLower(info.UpstreamModelName), "minimax")
+	if !info.IsModelMapped && !mappedMiniMax {
 		return apiErr
 	}
 	message := apiErr.ToOpenAIError().Message
 	lowerMessage := strings.ToLower(message)
+	if strings.Contains(lowerMessage, "n > 1") ||
+		strings.Contains(lowerMessage, "n>1") ||
+		strings.Contains(lowerMessage, "does not support n") {
+		return types.WithOpenAIError(types.OpenAIError{
+			Message: "该模型不支持 n>1",
+			Type:    "invalid_request_error",
+			Code:    "invalid_request_error",
+		}, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
 	if strings.Contains(lowerMessage, "2013") ||
 		strings.Contains(lowerMessage, "context_window_exceeds_limit") ||
 		(strings.Contains(lowerMessage, "context") &&

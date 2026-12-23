@@ -43,6 +43,10 @@ export function Profile() {
     status?.turnstile_check && status?.turnstile_site_key
   )
   const turnstileSiteKey = status?.turnstile_site_key || ''
+  const hcaptchaEnabled = !!(
+    status?.hcaptcha_check && status?.hcaptcha_site_key
+  )
+  const hcaptchaSiteKey = status?.hcaptcha_site_key || ''
   const canConfigureSidebar = permissions?.sidebar_settings !== false
 
   return (
@@ -74,6 +78,8 @@ export function Profile() {
                     checkinEnabled={checkinEnabled}
                     turnstileEnabled={turnstileEnabled}
                     turnstileSiteKey={turnstileSiteKey}
+                    hcaptchaEnabled={hcaptchaEnabled}
+                    hcaptchaSiteKey={hcaptchaSiteKey}
                   />
                 )}
                 {canConfigureSidebar && <SidebarModulesCard />}

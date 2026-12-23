@@ -90,6 +90,7 @@ type ChatCompletionsStreamResponseChoiceDelta struct {
 	ReasoningContent *string            `json:"reasoning_content,omitempty"`
 	Reasoning        *string            `json:"reasoning,omitempty"`
 	Role             string             `json:"role,omitempty"`
+	FunctionCall     *FunctionResponse  `json:"function_call,omitempty"`
 	ToolCalls        []ToolCallResponse `json:"tool_calls,omitempty"`
 }
 
@@ -137,6 +138,51 @@ type FunctionResponse struct {
 	// call function with arguments in JSON format
 	Parameters any    `json:"parameters,omitempty"` // request
 	Arguments  string `json:"arguments"`            // response
+}
+
+// CoerceToolArgumentsJSON accepts OpenAI's stringified JSON object, or a raw
+// JSON object/array some MiniMax/Grok payloads send. Object-into-string
+// unmarshal used to fail the whole SSE chunk, dropping the tool call.
+func CoerceToolArgumentsJSON(raw json.RawMessage) string {
+	raw = json.RawMessage(trimJSONSpace(raw))
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	if raw[0] == '"' {
+		var s string
+		if err := json.Unmarshal(raw, &s); err == nil {
+			return s
+		}
+	}
+	return string(raw)
+}
+
+func trimJSONSpace(raw json.RawMessage) json.RawMessage {
+	i, j := 0, len(raw)
+	for i < j && (raw[i] == ' ' || raw[i] == '\n' || raw[i] == '\r' || raw[i] == '\t') {
+		i++
+	}
+	for j > i && (raw[j-1] == ' ' || raw[j-1] == '\n' || raw[j-1] == '\r' || raw[j-1] == '\t') {
+		j--
+	}
+	return raw[i:j]
+}
+
+func (f *FunctionResponse) UnmarshalJSON(data []byte) error {
+	var probe struct {
+		Description string          `json:"description"`
+		Name        string          `json:"name"`
+		Parameters  any             `json:"parameters"`
+		Arguments   json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return err
+	}
+	f.Description = probe.Description
+	f.Name = probe.Name
+	f.Parameters = probe.Parameters
+	f.Arguments = CoerceToolArgumentsJSON(probe.Arguments)
+	return nil
 }
 
 type ChatCompletionsStreamResponse struct {

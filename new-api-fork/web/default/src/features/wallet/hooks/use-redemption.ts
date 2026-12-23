@@ -38,7 +38,7 @@ export function useRedemption() {
 
     try {
       setRedeeming(true)
-      const response = await redeemTopupCode({ key: code })
+      const response = await redeemTopupCode({ key: code.trim() })
 
       if (response.success && response.data) {
         const quotaAdded = response.data

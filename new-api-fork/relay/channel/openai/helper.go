@@ -2,6 +2,8 @@ package openai
 
 import (
 	"encoding/json"
+	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -74,16 +76,22 @@ func sanitizeMappedProviderChatStreamData(data string, info *relaycommon.RelayIn
 			streamResponse.Choices[i].Delta.Reasoning = nil
 			changed = true
 		}
-		// Strip <think> from tool_calls function arguments (streaming)
-		for j, tc := range streamResponse.Choices[i].Delta.ToolCalls {
-			if tc.Function.Arguments != "" {
-				cleaned := stripProviderThinkingBlocks(tc.Function.Arguments)
-				if cleaned != tc.Function.Arguments {
-					streamResponse.Choices[i].Delta.ToolCalls[j].Function.Arguments = cleaned
-					streamResponse.Choices[i].Delta.ToolCalls[j].Function.Name = stripProviderThinkingBlocks(tc.Function.Name)
-					changed = true
-				}
+		if streamResponse.Choices[i].Delta.FunctionCall != nil {
+			fc := streamResponse.Choices[i].Delta.FunctionCall
+			rewritten, drop := rewriteMappedMiniMaxStreamFunctionCall(info, i, fc, streamResponse.Choices[i].FinishReason)
+			if drop {
+				streamResponse.Choices[i].Delta.FunctionCall = nil
+				changed = true
+			} else if rewritten != nil {
+				streamResponse.Choices[i].Delta.FunctionCall = rewritten
+				changed = true
 			}
+		}
+		// Hold incomplete MiniMax tool JSON instead of emitting arguments:"".
+		// Hermes treats name+id+empty args as a finished call and retry-loops.
+		if rewritten, changedTools := rewriteMappedMiniMaxStreamToolCalls(info, i, streamResponse.Choices[i].Delta.ToolCalls, streamResponse.Choices[i].FinishReason); changedTools {
+			streamResponse.Choices[i].Delta.ToolCalls = rewritten
+			changed = true
 		}
 	}
 	if !changed {
@@ -93,6 +101,209 @@ func sanitizeMappedProviderChatStreamData(data string, info *relaycommon.RelayIn
 		return maskUpstreamModelInData(string(out), info)
 	}
 	return data
+}
+
+func streamToolCallKey(choiceIdx int, tc dto.ToolCallResponse, j int) string {
+	// Later MiniMax deltas often keep index but drop id. Key by index first
+	// so name/id from the opening delta still merge onto the completed JSON.
+	if tc.Index != nil {
+		return fmt.Sprintf("openai:%d:%d", choiceIdx, *tc.Index)
+	}
+	if tc.ID != "" {
+		return tc.ID
+	}
+	return fmt.Sprintf("openai:%d:%d", choiceIdx, j)
+}
+
+func stashPendingStreamToolCall(info *relaycommon.RelayInfo, key string, tc dto.ToolCallResponse) {
+	if info == nil || key == "" {
+		return
+	}
+	if info.PendingStreamToolCalls == nil {
+		info.PendingStreamToolCalls = map[string]dto.ToolCallResponse{}
+	}
+	prev, ok := info.PendingStreamToolCalls[key]
+	if !ok {
+		tc.Function.Arguments = ""
+		info.PendingStreamToolCalls[key] = tc
+		return
+	}
+	if tc.ID != "" {
+		prev.ID = tc.ID
+	}
+	if tc.Function.Name != "" {
+		prev.Function.Name = tc.Function.Name
+	}
+	if tc.Type != nil {
+		prev.Type = tc.Type
+	}
+	if tc.Index != nil {
+		idx := *tc.Index
+		prev.Index = &idx
+	}
+	info.PendingStreamToolCalls[key] = prev
+}
+
+func applyPendingStreamToolCall(info *relaycommon.RelayInfo, key string, tc *dto.ToolCallResponse) {
+	if info == nil || tc == nil {
+		return
+	}
+	prev, ok := info.PendingStreamToolCalls[key]
+	if !ok {
+		return
+	}
+	if tc.ID == "" {
+		tc.ID = prev.ID
+	}
+	if tc.Function.Name == "" {
+		tc.Function.Name = prev.Function.Name
+	}
+	if tc.Type == nil {
+		tc.Type = prev.Type
+	}
+	if tc.Index == nil && prev.Index != nil {
+		idx := *prev.Index
+		tc.Index = &idx
+	}
+	delete(info.PendingStreamToolCalls, key)
+}
+
+func rewriteMappedMiniMaxStreamToolCalls(info *relaycommon.RelayInfo, choiceIdx int, toolCalls []dto.ToolCallResponse, finishReason *string) ([]dto.ToolCallResponse, bool) {
+	finishing := finishReason != nil && *finishReason != ""
+	if len(toolCalls) == 0 && !finishing {
+		return toolCalls, false
+	}
+
+	out := make([]dto.ToolCallResponse, 0, len(toolCalls))
+	seen := map[string]struct{}{}
+	changed := false
+	for j, tc := range toolCalls {
+		key := streamToolCallKey(choiceIdx, tc, j)
+		seen[key] = struct{}{}
+		if tc.Function.Name != "" {
+			cleanedName := service.StripProviderThinkingBlocks(tc.Function.Name)
+			if cleanedName != tc.Function.Name {
+				tc.Function.Name = cleanedName
+				changed = true
+			}
+		}
+		if tc.Function.Arguments != "" {
+			cleaned, ok := service.SanitizeStreamingProviderToolArguments(info, key, tc.Function.Arguments)
+			if !ok {
+				stashPendingStreamToolCall(info, key, tc)
+				changed = true
+				continue
+			}
+			if cleaned != tc.Function.Arguments {
+				tc.Function.Arguments = cleaned
+				changed = true
+			}
+		} else if info != nil && !info.ToolArgumentDone[key] && strings.TrimSpace(info.ToolArgumentBuffers[key]) != "" {
+			stashPendingStreamToolCall(info, key, tc)
+			changed = true
+			continue
+		}
+		applyPendingStreamToolCall(info, key, &tc)
+		if tc.Type == nil {
+			tc.Type = "function"
+		}
+		out = append(out, tc)
+	}
+
+	if finishing && info != nil {
+		pendingKeys := make([]string, 0, len(info.PendingStreamToolCalls))
+		for key := range info.PendingStreamToolCalls {
+			pendingKeys = append(pendingKeys, key)
+		}
+		for _, key := range pendingKeys {
+			if _, already := seen[key]; already {
+				continue
+			}
+			args, ok := service.FlushBufferedToolArguments(info, key)
+			if !ok {
+				continue
+			}
+			pending := info.PendingStreamToolCalls[key]
+			pending.Function.Arguments = args
+			if pending.Type == nil {
+				pending.Type = "function"
+			}
+			delete(info.PendingStreamToolCalls, key)
+			out = append(out, pending)
+			changed = true
+		}
+		bufferKeys := make([]string, 0, len(info.ToolArgumentBuffers))
+		for key := range info.ToolArgumentBuffers {
+			bufferKeys = append(bufferKeys, key)
+		}
+		for _, key := range bufferKeys {
+			if _, already := seen[key]; already {
+				continue
+			}
+			args, ok := service.FlushBufferedToolArguments(info, key)
+			if !ok {
+				continue
+			}
+			tc := dto.ToolCallResponse{
+				Type: "function",
+				Function: dto.FunctionResponse{
+					Arguments: args,
+				},
+			}
+			applyPendingStreamToolCall(info, key, &tc)
+			out = append(out, tc)
+			changed = true
+		}
+	}
+
+	if !changed && len(out) == len(toolCalls) {
+		return toolCalls, false
+	}
+	if len(out) == 0 {
+		return nil, true
+	}
+	return out, true
+}
+
+func rewriteMappedMiniMaxStreamFunctionCall(info *relaycommon.RelayInfo, choiceIdx int, fc *dto.FunctionResponse, finishReason *string) (*dto.FunctionResponse, bool) {
+	if fc == nil {
+		return nil, false
+	}
+	key := fmt.Sprintf("openai:function_call:%d", choiceIdx)
+	if fc.Name != "" {
+		fc.Name = service.StripProviderThinkingBlocks(fc.Name)
+	}
+	if fc.Arguments != "" {
+		cleaned, ok := service.SanitizeStreamingProviderToolArguments(info, key, fc.Arguments)
+		if !ok {
+			stashPendingStreamToolCall(info, key, dto.ToolCallResponse{
+				Type:     "function",
+				Function: dto.FunctionResponse{Name: fc.Name},
+			})
+			return nil, true
+		}
+		fc.Arguments = cleaned
+	} else if info != nil && !info.ToolArgumentDone[key] && strings.TrimSpace(info.ToolArgumentBuffers[key]) != "" {
+		stashPendingStreamToolCall(info, key, dto.ToolCallResponse{
+			Type:     "function",
+			Function: dto.FunctionResponse{Name: fc.Name},
+		})
+		return nil, true
+	}
+	if info != nil {
+		if pending, ok := info.PendingStreamToolCalls[key]; ok {
+			if fc.Name == "" {
+				fc.Name = pending.Function.Name
+			}
+			delete(info.PendingStreamToolCalls, key)
+		}
+	}
+	if (finishReason != nil && *finishReason != "") && fc.Arguments == "" {
+		if args, ok := service.FlushBufferedToolArguments(info, key); ok {
+			fc.Arguments = args
+		}
+	}
+	return fc, false
 }
 
 func sanitizeMappedProviderResponsesStreamData(data string, info *relaycommon.RelayInfo) string {
@@ -131,12 +342,37 @@ func sanitizeMappedProviderTextResponse(response *dto.OpenAITextResponse, info *
 		response.Choices[i].Message.ReasoningContent = nil
 		response.Choices[i].Message.Reasoning = nil
 		response.Choices[i].Message.Name = nil
-		// Strip <think> from tool_calls function arguments (non-streaming)
-		for _, tc := range response.Choices[i].Message.ParseToolCalls() {
-			if tc.Function.Arguments != "" {
-				tc.Function.Arguments = stripProviderThinkingBlocks(tc.Function.Arguments)
-				tc.Function.Name = stripProviderThinkingBlocks(tc.Function.Name)
+		if response.Choices[i].Message.FunctionCall != nil {
+			fc := response.Choices[i].Message.FunctionCall
+			if fc.Arguments != "" {
+				cleaned, _ := service.SanitizeProviderToolArguments(fc.Arguments)
+				fc.Arguments = cleaned
 			}
+			if fc.Name != "" {
+				fc.Name = service.StripProviderThinkingBlocks(fc.Name)
+			}
+		}
+		toolCalls := response.Choices[i].Message.ParseToolCalls()
+		toolCallsChanged := false
+		for j := range toolCalls {
+			tc := &toolCalls[j]
+			if tc.Function.Arguments != "" {
+				cleaned, _ := service.SanitizeProviderToolArguments(tc.Function.Arguments)
+				if cleaned != tc.Function.Arguments {
+					tc.Function.Arguments = cleaned
+					toolCallsChanged = true
+				}
+			}
+			if tc.Function.Name != "" {
+				cleanedName := service.StripProviderThinkingBlocks(tc.Function.Name)
+				if cleanedName != tc.Function.Name {
+					tc.Function.Name = cleanedName
+					toolCallsChanged = true
+				}
+			}
+		}
+		if toolCallsChanged {
+			response.Choices[i].Message.SetToolCalls(toolCalls)
 		}
 	}
 }
@@ -185,7 +421,16 @@ func sanitizeMappedProviderData(data string, info *relaycommon.RelayInfo) string
 		"abab", strings.ToLower(alias),
 	)
 	data = replacer.Replace(data)
+	data = stripMiniMaxBaseRespJSON(data)
 	return stripProviderThinkingBlocks(data)
+}
+
+var miniMaxBaseRespJSON = regexp.MustCompile(`,"base_resp"\s*:\s*\{[^{}]*\}`)
+var miniMaxBaseRespJSONLead = regexp.MustCompile(`"base_resp"\s*:\s*\{[^{}]*\}\s*,`)
+
+func stripMiniMaxBaseRespJSON(data string) string {
+	data = miniMaxBaseRespJSONLead.ReplaceAllString(data, "")
+	return miniMaxBaseRespJSON.ReplaceAllString(data, "")
 }
 
 func isMappedMiniMaxUpstream(info *relaycommon.RelayInfo) bool {

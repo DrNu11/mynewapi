@@ -221,6 +221,10 @@ export interface CheckinStats {
 export interface CheckinStatusResponse {
   /** Whether check-in feature is enabled */
   enabled: boolean
+  /** Minimum quota awarded per check-in */
+  min_quota?: number
+  /** Maximum quota awarded per check-in */
+  max_quota?: number
   /** Check-in statistics */
   stats: CheckinStats
 }

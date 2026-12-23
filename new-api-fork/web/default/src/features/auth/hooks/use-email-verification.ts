@@ -26,6 +26,10 @@ import { EMAIL_VERIFICATION_COUNTDOWN } from '../constants'
 interface UseEmailVerificationOptions {
   turnstileToken?: string
   validateTurnstile?: () => boolean
+  hcaptchaToken?: string
+  validateHCaptcha?: () => boolean
+  onHCaptchaVerified?: (email: string) => void
+  onHCaptchaFailure?: () => void
 }
 
 /**
@@ -53,13 +57,26 @@ export function useEmailVerification(options?: UseEmailVerificationOptions) {
       return false
     }
 
+    // Validate hCaptcha if validation function is provided
+    if (options?.validateHCaptcha && !options.validateHCaptcha()) {
+      return false
+    }
+
     setIsSending(true)
     try {
-      const res = await sendEmailVerification(email, options?.turnstileToken)
+      const res = await sendEmailVerification(
+        email,
+        options?.turnstileToken,
+        options?.hcaptchaToken
+      )
       if (res?.success) {
+        options?.onHCaptchaVerified?.(email.trim().toLowerCase())
         startCountdown()
         toast.success(i18next.t('Verification email sent'))
         return true
+      }
+      if (typeof res?.message === 'string' && res.message.includes('hCaptcha')) {
+        options?.onHCaptchaFailure?.()
       }
       return false
     } catch (_error) {

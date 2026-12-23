@@ -39,6 +39,7 @@ export interface RegisterPayload {
   verification_code?: string
   aff?: string
   turnstile?: string
+  hcaptcha?: string
 }
 
 export interface PasswordResetPayload {
@@ -49,6 +50,7 @@ export interface PasswordResetPayload {
 export interface EmailVerificationPayload {
   email: string
   turnstile?: string
+  hcaptcha?: string
 }
 
 export interface BindEmailPayload {
@@ -112,6 +114,11 @@ export interface SystemStatus {
     WeChatAccountQRCodeImageURL?: string
     turnstile_check?: boolean
     turnstile_site_key?: string
+    hcaptcha_check?: boolean
+    hcaptcha_site_key?: string
+    checkin_enabled?: boolean
+    checkin_min_quota?: number
+    checkin_max_quota?: number
     email_verification?: boolean
     self_use_mode_enabled?: boolean
     display_in_currency?: boolean
@@ -154,6 +161,11 @@ export interface SystemStatus {
   WeChatAccountQRCodeImageURL?: string
   turnstile_check?: boolean
   turnstile_site_key?: string
+  hcaptcha_check?: boolean
+  hcaptcha_site_key?: string
+  checkin_enabled?: boolean
+  checkin_min_quota?: number
+  checkin_max_quota?: number
   email_verification?: boolean
   self_use_mode_enabled?: boolean
   display_in_currency?: boolean

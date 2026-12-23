@@ -33,6 +33,8 @@ import {
   CreditCard,
   ListTodo,
   Settings,
+  ClipboardList,
+  ShoppingBag,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { WORKSPACE_IDS } from '@/components/layout/lib/workspace-registry'
@@ -90,6 +92,17 @@ export function useSidebarData(): SidebarData {
             title: t('Usage Logs'),
             url: '/usage-logs/common',
             icon: FileText,
+          },
+          {
+            title: t('Card Records'),
+            url: '/card-records',
+            activeUrls: ['/dashboard/card-records'],
+            icon: ClipboardList,
+          },
+          {
+            title: t('Card Shop'),
+            url: '/card-activation',
+            icon: ShoppingBag,
           },
           {
             title: t('Task Logs'),

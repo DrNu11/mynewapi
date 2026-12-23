@@ -44,7 +44,7 @@ func isPositiveOptionValue(value string) bool {
 
 func isVisiblePublicKeyOption(key string) bool {
 	switch key {
-	case "WaffoPancakeWebhookPublicKey", "WaffoPancakeWebhookTestKey":
+	case "WaffoPancakeWebhookPublicKey", "WaffoPancakeWebhookTestKey", "HCaptchaSiteKey":
 		return true
 	default:
 		return false
@@ -214,6 +214,14 @@ func UpdateOption(c *gin.Context) {
 				"message": "无法启用 Turnstile 校验，请先填入 Turnstile 校验相关配置信息！",
 			})
 
+			return
+		}
+	case "HCaptchaCheckEnabled":
+		if option.Value == "true" && (common.HCaptchaSiteKey == "" || common.HCaptchaSecretKey == "") {
+			c.JSON(http.StatusOK, gin.H{
+				"success": false,
+				"message": "无法启用 hCaptcha 校验，请先填入 hCaptcha Site Key 以及 Secret Key！",
+			})
 			return
 		}
 	case "TelegramOAuthEnabled":

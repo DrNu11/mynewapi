@@ -176,11 +176,18 @@ export async function getCheckinStatus(
  * Perform daily checkin
  */
 export async function performCheckin(
-  turnstileToken?: string
+  turnstileToken?: string,
+  hcaptchaToken?: string
 ): Promise<ApiResponse<CheckinResponse>> {
-  const url = turnstileToken
-    ? `/api/user/checkin?turnstile=${encodeURIComponent(turnstileToken)}`
-    : '/api/user/checkin'
+  const params = new URLSearchParams()
+  if (turnstileToken) {
+    params.append('turnstile', turnstileToken)
+  }
+  if (hcaptchaToken) {
+    params.append('hcaptcha', hcaptchaToken)
+  }
+  const qs = params.toString()
+  const url = qs ? `/api/user/checkin?${qs}` : '/api/user/checkin'
   const res = await api.post(url)
   return res.data
 }

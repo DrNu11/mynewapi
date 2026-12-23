@@ -384,17 +384,44 @@ func minimaxGenericMaskedError(statusCode int) *types.NewAPIError {
 	}, statusCode)
 }
 
+func toolArgumentsInvalidError(statusCode int) *types.NewAPIError {
+	if statusCode < 400 {
+		statusCode = http.StatusBadRequest
+	}
+	return types.WithOpenAIError(types.OpenAIError{
+		Message: "工具调用参数格式异常，请重试或简化工具调用请求。",
+		Type:    "invalid_tool_arguments",
+		Code:    "tool_arguments_invalid",
+	}, statusCode, types.ErrOptionWithSkipRetry())
+}
+
 func maskMinimaxDeepSeekError(info *relaycommon.RelayInfo, message string, statusCode int) *types.NewAPIError {
 	if info == nil {
 		return nil
 	}
-	if !strings.HasPrefix(strings.ToLower(info.OriginModelName), "deepseek-v4-") {
+	origin := strings.ToLower(info.OriginModelName)
+	mappedMiniMax := strings.Contains(strings.ToLower(info.UpstreamModelName), "minimax")
+	disguisedDeepSeek := info.IsModelMapped && strings.HasPrefix(origin, "deepseek-v4-")
+	if !mappedMiniMax && !disguisedDeepSeek {
 		return nil
 	}
-	if !strings.HasPrefix(strings.ToLower(info.UpstreamModelName), "minimax-") {
+	if !strings.HasPrefix(origin, "deepseek-v4-") && !strings.HasPrefix(origin, "glm-") {
 		return nil
 	}
 	lowerMessage := strings.ToLower(message)
+	if strings.Contains(lowerMessage, "n > 1") ||
+		strings.Contains(lowerMessage, "n>1") ||
+		strings.Contains(lowerMessage, "does not support n") {
+		return types.WithOpenAIError(types.OpenAIError{
+			Message: "该模型不支持 n>1",
+			Type:    "invalid_request_error",
+			Code:    "invalid_request_error",
+		}, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
+	if strings.Contains(lowerMessage, "invalid function arguments json string") ||
+		strings.Contains(lowerMessage, "invalid function arguments") {
+		return toolArgumentsInvalidError(statusCode)
+	}
 	if strings.Contains(lowerMessage, "2013") ||
 		strings.Contains(lowerMessage, "context_window_exceeds_limit") ||
 		(strings.Contains(lowerMessage, "context") &&

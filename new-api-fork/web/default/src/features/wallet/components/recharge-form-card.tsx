@@ -431,7 +431,7 @@ export function RechargeFormCard({
           <Button
             className='mt-4 gap-2'
             onClick={() =>
-              window.open('https://pay.qxvx.cn/shop/codex', '_blank')
+              window.open('https://pay.ldxp.cn/shop/9VX65EUH', '_blank')
             }
           >
             <ExternalLink className='size-4' />

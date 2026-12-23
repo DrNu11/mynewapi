@@ -48,6 +48,17 @@ type ClaudeConvertInfo struct {
 
 	ToolCallBaseIndex      int
 	ToolCallMaxIndexOffset int
+	// OpenBlocks tracks Anthropic content-block indices that have received
+	// content_block_start but not content_block_stop. Deltas/stops for an
+	// index that is not in this map are what Claude Code reports as
+	// "Content block not found".
+	OpenBlocks map[int]string
+	// ToolIndexMap remaps OpenAI tool_call.index onto packed Anthropic
+	// content-block indices so a skipped OpenAI index (1,2 without 0)
+	// cannot leave a hole that Claude Code later looks up.
+	ToolIndexMap map[int]int
+	// EmittedToolUse is true once this stream has sent a tool_use content_block_start.
+	EmittedToolUse bool
 }
 
 type RerankerInfo struct {
@@ -126,6 +137,13 @@ type RelayInfo struct {
 	RelayFormat            types.RelayFormat
 	SendResponseCount      int
 	ReceivedResponseCount  int
+	ToolArgumentBuffers    map[string]string
+	ToolArgumentDone       map[string]bool
+	// PendingStreamToolCalls holds name/id/type for MiniMax-mapped OpenAI
+	// tool deltas whose arguments are still being buffered. Emitting
+	// name+id with arguments="" makes Hermes treat the call as complete
+	// empty params and retry-loop.
+	PendingStreamToolCalls map[string]dto.ToolCallResponse
 	FinalPreConsumedQuota  int // 最终预消耗的配额
 	// ForcePreConsume 为 true 时禁用 BillingSession 的信任额度旁路，
 	// 强制预扣全额。用于异步任务（视频/音乐生成等），因为请求返回后任务仍在运行，

@@ -154,6 +154,31 @@ func Register(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserInputInvalid, map[string]any{"Error": err.Error()})
 		return
 	}
+	if common.IsBlockedEmailDomain(user.Email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "该邮箱域名不允许注册",
+		})
+		return
+	}
+	if common.IsGmailPlusAlias(user.Email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "不支持使用 Gmail 别名邮箱注册",
+		})
+		return
+	}
+	registerIP := c.ClientIP()
+	if blocked, err := model.IsRegisterIPBlocked(registerIP); err != nil {
+		common.ApiErrorI18n(c, i18n.MsgDatabaseError)
+		return
+	} else if blocked {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "同一 IP 注册次数过多，已被限制注册",
+		})
+		return
+	}
 	if common.EmailVerificationEnabled {
 		if user.Email == "" || user.VerificationCode == "" {
 			common.ApiErrorI18n(c, i18n.MsgUserEmailVerificationRequired)
@@ -182,6 +207,7 @@ func Register(c *gin.Context) {
 		DisplayName: user.Username,
 		InviterId:   inviterId,
 		Role:        common.RoleCommonUser, // 明确设置角色为普通用户
+		RegisterIp:  registerIP,
 	}
 	if common.EmailVerificationEnabled {
 		cleanUser.Email = user.Email
@@ -189,6 +215,9 @@ func Register(c *gin.Context) {
 	if err := cleanUser.Insert(inviterId); err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if err := model.EnforceRegisterIPLimit(registerIP); err != nil {
+		common.SysLog(fmt.Sprintf("EnforceRegisterIPLimit error ip=%s: %v", registerIP, err))
 	}
 
 	// 获取插入后的用户ID
@@ -225,6 +254,11 @@ func Register(c *gin.Context) {
 			return
 		}
 	}
+
+	session := sessions.Default(c)
+	session.Delete("hcaptcha_register_email")
+	session.Delete("hcaptcha_register_at")
+	_ = session.Save()
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -1012,6 +1046,20 @@ func EmailBind(c *gin.Context) {
 	}
 	email := req.Email
 	code := req.Code
+	if common.IsBlockedEmailDomain(email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "该邮箱域名不允许注册",
+		})
+		return
+	}
+	if common.IsGmailPlusAlias(email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "不支持使用 Gmail 别名邮箱注册",
+		})
+		return
+	}
 	if !common.VerifyCodeWithKey(email, code, common.EmailVerificationPurpose) {
 		common.ApiErrorI18n(c, i18n.MsgUserVerificationCodeError)
 		return

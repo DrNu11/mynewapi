@@ -40,6 +40,9 @@ const botProtectionSchema = z.object({
   TurnstileCheckEnabled: z.boolean(),
   TurnstileSiteKey: z.string().optional(),
   TurnstileSecretKey: z.string().optional(),
+  HCaptchaCheckEnabled: z.boolean(),
+  HCaptchaSiteKey: z.string().optional(),
+  HCaptchaSecretKey: z.string().optional(),
 })
 
 type BotProtectionFormValues = z.infer<typeof botProtectionSchema>
@@ -64,12 +67,18 @@ export function BotProtectionSection({
   }, [defaultValues, form])
 
   const onSubmit = async (data: BotProtectionFormValues) => {
-    const updates = Object.entries(data).filter(
+    const entries = Object.entries(data).filter(
       ([key, value]) =>
         value !== defaultValues[key as keyof BotProtectionFormValues]
     )
+    // Save keys before toggles so enabling validation passes on first submit
+    entries.sort(([a], [b]) => {
+      const aEnabled = a.endsWith('Enabled') ? 1 : 0
+      const bEnabled = b.endsWith('Enabled') ? 1 : 0
+      return aEnabled - bEnabled
+    })
 
-    for (const [key, value] of updates) {
+    for (const [key, value] of entries) {
       await updateOption.mutateAsync({ key, value: value ?? '' })
     }
   }
@@ -87,6 +96,64 @@ export function BotProtectionSection({
           className='space-y-6'
           autoComplete='off'
         >
+          <FormField
+            control={form.control}
+            name='HCaptchaCheckEnabled'
+            render={({ field }) => (
+              <FormItem className='flex flex-row items-center justify-between rounded-lg border p-4'>
+                <div className='space-y-0.5'>
+                  <FormLabel className='text-base'>启用 hCaptcha 人机验证</FormLabel>
+                  <FormDescription>
+                    使用 hCaptcha 保护注册（含邮箱验证码）和每日签到，国内网络访问更稳定
+                  </FormDescription>
+                </div>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name='HCaptchaSiteKey'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>hCaptcha Site Key</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder='您的 hCaptcha Site Key'
+                    autoComplete='off'
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name='HCaptchaSecretKey'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>hCaptcha Secret Key</FormLabel>
+                <FormControl>
+                  <Input
+                    type='password'
+                    placeholder='您的 hCaptcha Secret Key'
+                    autoComplete='new-password'
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
           <FormField
             control={form.control}
             name='TurnstileCheckEnabled'

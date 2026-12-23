@@ -105,8 +105,14 @@ export async function wechatLoginByCode(code: string): Promise<ApiResponse> {
 
 // User registration
 export async function register(payload: RegisterPayload): Promise<ApiResponse> {
+  const params: Record<string, string> = {
+    turnstile: payload.turnstile ?? '',
+  }
+  if (payload.hcaptcha) {
+    params.hcaptcha = payload.hcaptcha
+  }
   const res = await api.post(`/api/user/register`, payload, {
-    params: { turnstile: payload.turnstile ?? '' },
+    params,
   })
   return res.data
 }
@@ -114,10 +120,15 @@ export async function register(payload: RegisterPayload): Promise<ApiResponse> {
 // Send email verification code
 export async function sendEmailVerification(
   email: string,
-  turnstile?: string
+  turnstile?: string,
+  hcaptcha?: string
 ): Promise<ApiResponse> {
+  const params: Record<string, string | undefined> = { email, turnstile }
+  if (hcaptcha) {
+    params.hcaptcha = hcaptcha
+  }
   const res = await api.get('/api/verification', {
-    params: { email, turnstile },
+    params,
   })
   return res.data
 }

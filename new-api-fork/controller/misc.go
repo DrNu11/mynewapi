@@ -70,6 +70,8 @@ func GetStatus(c *gin.Context) {
 		"server_address":              system_setting.ServerAddress,
 		"turnstile_check":             common.TurnstileCheckEnabled,
 		"turnstile_site_key":          common.TurnstileSiteKey,
+		"hcaptcha_check":              common.HCaptchaCheckEnabled,
+		"hcaptcha_site_key":           common.HCaptchaSiteKey,
 		"docs_link":                   operation_setting.GetGeneralSetting().DocsLink,
 		"quota_per_unit":              common.QuotaPerUnit,
 		// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
@@ -117,6 +119,8 @@ func GetStatus(c *gin.Context) {
 		"user_agreement_enabled":      legalSetting.UserAgreement != "",
 		"privacy_policy_enabled":      legalSetting.PrivacyPolicy != "",
 		"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
+		"checkin_min_quota":           operation_setting.GetCheckinSetting().MinQuota,
+		"checkin_max_quota":           operation_setting.GetCheckinSetting().MaxQuota,
 	}
 
 	// 根据启用状态注入可选内容
@@ -247,6 +251,33 @@ func SendEmailVerification(c *gin.Context) {
 	}
 	localPart := parts[0]
 	domainPart := parts[1]
+	if common.IsBlockedEmailDomain(email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "该邮箱域名不允许注册",
+		})
+		return
+	}
+	if common.IsGmailPlusAlias(email) {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "不支持使用 Gmail 别名邮箱注册",
+		})
+		return
+	}
+	if blocked, err := model.IsRegisterIPBlocked(c.ClientIP()); err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "数据库错误",
+		})
+		return
+	} else if blocked {
+		c.JSON(http.StatusOK, gin.H{
+			"success": false,
+			"message": "同一 IP 注册次数过多，已被限制注册",
+		})
+		return
+	}
 	if common.EmailDomainRestrictionEnabled {
 		allowed := false
 		for _, domain := range common.EmailDomainWhitelist {

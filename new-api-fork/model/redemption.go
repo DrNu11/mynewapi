@@ -3,13 +3,38 @@ package model
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 
 	"gorm.io/gorm"
 )
+
+var redemptionKeyHex = regexp.MustCompile(`[a-f0-9]{32}`)
+
+// NormalizeRedemptionKey trims whitespace, strips UUID dashes, and if the
+// customer pasted the whole delivery message, extracts the 32-hex code.
+func NormalizeRedemptionKey(key string) string {
+	s := strings.ToLower(strings.TrimSpace(key))
+	s = strings.Map(func(r rune) rune {
+		switch r {
+		case '-', ' ', '\n', '\r', '\t':
+			return -1
+		default:
+			return r
+		}
+	}, s)
+	if len(s) == 32 && redemptionKeyHex.MatchString(s) {
+		return s
+	}
+	if m := redemptionKeyHex.FindString(s); m != "" {
+		return m
+	}
+	return s
+}
 
 type Redemption struct {
 	Id           int            `json:"id"`
@@ -113,6 +138,7 @@ func GetRedemptionById(id int) (*Redemption, error) {
 }
 
 func Redeem(key string, userId int) (quota int, err error) {
+	key = NormalizeRedemptionKey(key)
 	if key == "" {
 		return 0, errors.New("未提供兑换码")
 	}
@@ -149,7 +175,7 @@ func Redeem(key string, userId int) (quota int, err error) {
 	})
 	if err != nil {
 		common.SysError("redemption failed: " + err.Error())
-		return 0, ErrRedeemFailed
+		return 0, err
 	}
 	RecordLog(userId, LogTypeTopup, fmt.Sprintf("通过兑换码充值 %s，兑换码ID %d", logger.LogQuota(redemption.Quota), redemption.Id))
 	return redemption.Quota, nil

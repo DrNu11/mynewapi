@@ -38,7 +38,26 @@ func ShouldCopyUpstreamHeader(c *gin.Context, k string, v []string) bool {
 		}
 		return false
 	}
+	if isMiniMaxIdentityHeader(k) {
+		return false
+	}
 	return true
+}
+
+// MiniMax leaks these on DeepSeek/GLM disguise channels (x-mm-request-id, alb_*).
+func isMiniMaxIdentityHeader(k string) bool {
+	lk := strings.ToLower(k)
+	if strings.HasPrefix(lk, "x-mm-") || strings.HasPrefix(lk, "x-cpa-") {
+		return true
+	}
+	if strings.Contains(lk, "minimax") || strings.Contains(lk, "hailuo") {
+		return true
+	}
+	switch lk {
+	case "alb_receive_time", "alb_request_id", "x-session-id", "trace-id":
+		return true
+	}
+	return false
 }
 
 func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {

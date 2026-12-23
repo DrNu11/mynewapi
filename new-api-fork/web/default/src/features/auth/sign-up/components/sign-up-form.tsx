@@ -45,6 +45,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
+import { HCaptcha } from '@/components/hcaptcha'
 import { Turnstile } from '@/components/turnstile'
 import { register, wechatLoginByCode } from '@/features/auth/api'
 import { LegalConsent } from '@/features/auth/components/legal-consent'
@@ -52,6 +53,7 @@ import { OAuthProviders } from '@/features/auth/components/oauth-providers'
 import { registerFormSchema } from '@/features/auth/constants'
 import { useAuthRedirect } from '@/features/auth/hooks/use-auth-redirect'
 import { useEmailVerification } from '@/features/auth/hooks/use-email-verification'
+import { useHCaptcha } from '@/features/auth/hooks/use-hcaptcha'
 import { useTurnstile } from '@/features/auth/hooks/use-turnstile'
 import { getAffiliateCode } from '@/features/auth/lib/storage'
 
@@ -66,6 +68,7 @@ export function SignUpForm({
   const [wechatCode, setWeChatCode] = useState('')
   const [isWeChatDialogOpen, setIsWeChatDialogOpen] = useState(false)
   const [isWeChatSubmitting, setIsWeChatSubmitting] = useState(false)
+  const [hcaptchaVerifiedEmail, setHCaptchaVerifiedEmail] = useState('')
   const legalConsentErrorMessage = t('Please agree to the legal terms first')
 
   const { status } = useStatus()
@@ -76,6 +79,15 @@ export function SignUpForm({
     setTurnstileToken,
     validateTurnstile,
   } = useTurnstile()
+  const {
+    isHCaptchaEnabled,
+    hcaptchaSiteKey,
+    hcaptchaToken,
+    hcaptchaWidgetKey,
+    setHCaptchaToken,
+    resetHCaptcha,
+    validateHCaptcha,
+  } = useHCaptcha()
   const { redirectToLogin, handleLoginSuccess } = useAuthRedirect()
   const {
     isSending: isSendingCode,
@@ -85,6 +97,15 @@ export function SignUpForm({
   } = useEmailVerification({
     turnstileToken,
     validateTurnstile,
+    hcaptchaToken,
+    validateHCaptcha,
+    onHCaptchaVerified: (verifiedEmail) => {
+      setHCaptchaVerifiedEmail(verifiedEmail)
+    },
+    onHCaptchaFailure: () => {
+      setHCaptchaVerifiedEmail('')
+      resetHCaptcha()
+    },
   })
 
   const form = useForm<z.infer<typeof registerFormSchema>>({
@@ -148,6 +169,16 @@ export function SignUpForm({
       }
     }
 
+    const normalizedEmail = (data.email || '').trim().toLowerCase()
+    const hasVerifiedEmailSession =
+      emailVerificationRequired &&
+      Boolean(normalizedEmail) &&
+      hcaptchaVerifiedEmail === normalizedEmail
+
+    if (isHCaptchaEnabled && !hasVerifiedEmailSession && !validateHCaptcha()) {
+      return
+    }
+
     setIsLoading(true)
     try {
       const res = await register({
@@ -157,11 +188,18 @@ export function SignUpForm({
         verification_code: verificationCode || undefined,
         aff: getAffiliateCode(),
         turnstile: turnstileToken,
+        hcaptcha: hcaptchaToken || undefined,
       })
 
       if (res?.success) {
         toast.success(t('Account created! Please sign in'))
         redirectToLogin()
+      } else if (
+        typeof res?.message === 'string' &&
+        res.message.includes('hCaptcha')
+      ) {
+        setHCaptchaVerifiedEmail('')
+        resetHCaptcha()
       }
     } catch (_error) {
       // Errors are handled by global interceptor
@@ -328,6 +366,19 @@ export function SignUpForm({
               </div>
             )}
           </>
+        )}
+
+        {/* hCaptcha */}
+        {isHCaptchaEnabled && (
+          <div className='mt-1'>
+            <HCaptcha
+              key={hcaptchaWidgetKey}
+              siteKey={hcaptchaSiteKey}
+              onVerify={setHCaptchaToken}
+              onExpire={() => setHCaptchaToken('')}
+              onError={() => setHCaptchaToken('')}
+            />
+          </div>
         )}
 
         <LegalConsent

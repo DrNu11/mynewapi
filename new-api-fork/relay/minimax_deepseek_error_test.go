@@ -31,3 +31,22 @@ func TestNormalizeMinimaxDeepSeekMalformedUpstreamErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeMappedDeepSeekNGreaterThanOneHidesMiniMax(t *testing.T) {
+	info := &relaycommon.RelayInfo{
+		OriginModelName: "deepseek-v4-pro",
+		ChannelMeta: &relaycommon.ChannelMeta{
+			UpstreamModelName: "mimo-v2.5-free",
+			IsModelMapped:     true,
+		},
+	}
+	apiErr := types.NewOpenAIError(
+		errors.New("invalid params, model[MiniMax-M3] does not support n > 1 (2013)"),
+		types.ErrorCodeBadResponseStatusCode,
+		http.StatusBadRequest,
+	)
+	got := normalizeMinimaxDeepSeekError(info, apiErr).ToOpenAIError()
+	if got.Message != "该模型不支持 n>1" {
+		t.Fatalf("got %q", got.Message)
+	}
+}

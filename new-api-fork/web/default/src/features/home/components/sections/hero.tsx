@@ -17,8 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, BookOpen } from 'lucide-react'
+import { ArrowRight, BookOpen, Sparkles } from 'lucide-react'
 import { useState } from 'react'
+import { CheckinExperienceDialog } from '../checkin-experience-dialog'
 
 const DOCS_URL = 'https://docs.nassaapi.xyz'
 
@@ -109,6 +110,7 @@ interface HeroProps {
 export function Hero(props: HeroProps) {
   const [activeProtocolId, setActiveProtocolId] =
     useState<(typeof API_PROTOCOLS)[number]['id']>('chat')
+  const [checkinDialogOpen, setCheckinDialogOpen] = useState(false)
   const activeProtocol =
     API_PROTOCOLS.find((protocol) => protocol.id === activeProtocolId) ??
     API_PROTOCOLS[0]
@@ -155,7 +157,7 @@ export function Hero(props: HeroProps) {
             支持 Claude、GPT、Gemini 与主流模型，统一 OpenAI 兼容协议，给 Codex、Claude Code 与团队研发一条安静稳定的高速通道。
           </p>
           <div
-            className='landing-animate-fade-up mt-11 flex flex-col items-center gap-5 opacity-0 sm:flex-row'
+            className='landing-animate-fade-up mt-11 flex flex-wrap items-center justify-center gap-4 opacity-0 sm:gap-5 lg:justify-start'
             style={{ animationDelay: '400ms' }}
           >
             {props.isAuthenticated ? (
@@ -175,6 +177,17 @@ export function Hero(props: HeroProps) {
                   使用文档
                   <ArrowRight className='ml-1.5 size-4 transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5' />
                 </a>
+                <button
+                  type='button'
+                  onClick={() => setCheckinDialogOpen(true)}
+                  className='group inline-flex h-12 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.06] px-4 text-[15px] font-medium text-[#F5F5F7] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-[#A78BFA]/50 hover:bg-white/[0.12] hover:text-white'
+                >
+                  <Sparkles className='mr-1.5 size-4 text-[#A78BFA]' />
+                  签到体验
+                  <span className='ml-2 rounded-full bg-[#7C6DFF]/25 px-2 py-0.5 text-xs font-semibold text-[#DDD6FE]'>
+                    $1.5
+                  </span>
+                </button>
               </>
             ) : (
               <>
@@ -193,6 +206,17 @@ export function Hero(props: HeroProps) {
                   使用文档
                   <ArrowRight className='ml-1.5 size-4 transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5' />
                 </a>
+                <button
+                  type='button'
+                  onClick={() => setCheckinDialogOpen(true)}
+                  className='group inline-flex h-12 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.06] px-4 text-[15px] font-medium text-[#F5F5F7] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:border-[#A78BFA]/50 hover:bg-white/[0.12] hover:text-white'
+                >
+                  <Sparkles className='mr-1.5 size-4 text-[#A78BFA]' />
+                  签到体验
+                  <span className='ml-2 rounded-full bg-[#7C6DFF]/25 px-2 py-0.5 text-xs font-semibold text-[#DDD6FE]'>
+                    $1.5
+                  </span>
+                </button>
               </>
             )}
           </div>
@@ -285,6 +309,12 @@ export function Hero(props: HeroProps) {
           </a>
         </div>
       </div>
+
+      <CheckinExperienceDialog
+        open={checkinDialogOpen}
+        onOpenChange={setCheckinDialogOpen}
+        isAuthenticated={Boolean(props.isAuthenticated)}
+      />
     </section>
   )
 }

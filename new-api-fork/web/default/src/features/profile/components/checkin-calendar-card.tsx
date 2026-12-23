@@ -45,6 +45,7 @@ import {
   TooltipTrigger,
   TooltipProvider,
 } from '@/components/ui/tooltip'
+import { HCaptcha } from '@/components/hcaptcha'
 import { Turnstile } from '@/components/turnstile'
 import { getCheckinStatus, performCheckin } from '../api'
 import type { CheckinRecord } from '../types'
@@ -53,12 +54,16 @@ interface CheckinCalendarCardProps {
   checkinEnabled: boolean
   turnstileEnabled: boolean
   turnstileSiteKey: string
+  hcaptchaEnabled?: boolean
+  hcaptchaSiteKey?: string
 }
 
 export function CheckinCalendarCard({
   checkinEnabled,
   turnstileEnabled,
   turnstileSiteKey,
+  hcaptchaEnabled = false,
+  hcaptchaSiteKey = '',
 }: CheckinCalendarCardProps) {
   const { t } = useTranslation()
   const [currentMonth, setCurrentMonth] = useState(() => {
@@ -68,6 +73,8 @@ export function CheckinCalendarCard({
   const [checkinLoading, setCheckinLoading] = useState(false)
   const [turnstileModalVisible, setTurnstileModalVisible] = useState(false)
   const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0)
+  const [hcaptchaModalVisible, setHCaptchaModalVisible] = useState(false)
+  const [hcaptchaWidgetKey, setHCaptchaWidgetKey] = useState(0)
   const [initialLoaded, setInitialLoaded] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(false)
 
@@ -139,38 +146,68 @@ export function CheckinCalendarCard({
     [turnstileEnabled]
   )
 
+  const shouldTriggerHCaptcha = useCallback(
+    (message?: string) => {
+      if (!hcaptchaEnabled) return false
+      if (typeof message !== 'string') return true
+      return message.includes('hCaptcha') || message.includes('人机验证')
+    },
+    [hcaptchaEnabled]
+  )
+
   const doCheckin = useCallback(
-    async (token?: string) => {
+    async (turnstileToken?: string, hcaptchaToken?: string) => {
+      if (hcaptchaEnabled && !hcaptchaToken) {
+        if (!hcaptchaSiteKey) {
+          toast.error('hCaptcha 已启用但站点密钥为空。')
+          return
+        }
+        setHCaptchaModalVisible(true)
+        return
+      }
       setCheckinLoading(true)
       try {
-        const res = await performCheckin(token)
+        const res = await performCheckin(turnstileToken, hcaptchaToken)
         if (res.success && res.data) {
           toast.success(
             `${t('Check-in successful! Received')} ${formatQuotaWithCurrency(res.data.quota_awarded)}`
           )
           refetch()
           setTurnstileModalVisible(false)
+          setHCaptchaModalVisible(false)
         } else {
-          if (!token && shouldTriggerTurnstile(res.message)) {
+          if (hcaptchaToken && shouldTriggerHCaptcha(res.message)) {
+            setHCaptchaWidgetKey((v) => v + 1)
+          } else if (!turnstileToken && shouldTriggerTurnstile(res.message)) {
             if (!turnstileSiteKey) {
               toast.error(t('Turnstile is enabled but site key is empty.'))
               return
             }
             setTurnstileModalVisible(true)
             return
-          }
-          if (token && shouldTriggerTurnstile(res.message)) {
+          } else if (turnstileToken && shouldTriggerTurnstile(res.message)) {
             setTurnstileWidgetKey((v) => v + 1)
           }
           toast.error(res.message || t('Check-in failed'))
         }
       } catch (_error) {
+        if (hcaptchaToken) {
+          setHCaptchaWidgetKey((v) => v + 1)
+        }
         toast.error(t('Check-in failed'))
       } finally {
         setCheckinLoading(false)
       }
     },
-    [refetch, shouldTriggerTurnstile, t, turnstileSiteKey]
+    [
+      hcaptchaEnabled,
+      hcaptchaSiteKey,
+      refetch,
+      shouldTriggerHCaptcha,
+      shouldTriggerTurnstile,
+      t,
+      turnstileSiteKey,
+    ]
   )
 
   const handlePrevMonth = () => {
@@ -246,6 +283,40 @@ export function CheckinCalendarCard({
   return (
     <TooltipProvider delay={100}>
       <Dialog
+        open={hcaptchaModalVisible}
+        onOpenChange={(open) => {
+          setHCaptchaModalVisible(open)
+          if (!open) {
+            setHCaptchaWidgetKey((v) => v + 1)
+          }
+        }}
+      >
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>{t('Security Check')}</DialogTitle>
+          </DialogHeader>
+          <div className='text-muted-foreground text-sm'>
+            请完成 hCaptcha 人机验证以领取今日签到额度。
+          </div>
+          <div className='flex justify-center py-4'>
+            <HCaptcha
+              key={hcaptchaWidgetKey}
+              siteKey={hcaptchaSiteKey}
+              onVerify={(token) => {
+                doCheckin(undefined, token)
+              }}
+              onExpire={() => {
+                setHCaptchaWidgetKey((v) => v + 1)
+              }}
+              onError={() => {
+                setHCaptchaWidgetKey((v) => v + 1)
+              }}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
         open={turnstileModalVisible}
         onOpenChange={(open) => {
           setTurnstileModalVisible(open)
@@ -314,7 +385,10 @@ export function CheckinCalendarCard({
                 <p className='text-muted-foreground mt-1 line-clamp-2 text-xs sm:text-sm'>
                   {checkedToday && todayAward !== undefined
                     ? `${t('Today')} +${formatQuotaWithCurrency(todayAward)}`
-                    : t('Check in daily to receive random quota rewards')}
+                    : checkinData?.min_quota &&
+                        checkinData.min_quota === checkinData.max_quota
+                      ? `每日签到可获得 ${formatQuotaWithCurrency(checkinData.min_quota)} 额度奖励`
+                      : t('Check in daily to receive random quota rewards')}
                 </p>
               </div>
             </Button>

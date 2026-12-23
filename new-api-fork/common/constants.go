@@ -103,10 +103,40 @@ var LinuxDOOAuthEnabled = false
 var WeChatAuthEnabled = false
 var TelegramOAuthEnabled = false
 var TurnstileCheckEnabled = false
+var HCaptchaCheckEnabled = false
 var RegisterEnabled = true
 
 var EmailDomainRestrictionEnabled = false // 是否启用邮箱域名限制
 var EmailAliasRestrictionEnabled = false  // 是否启用邮箱别名限制
+var EmailDomainBlacklist = []string{
+	"mailto.plus",
+	"moemail.app",
+	"uberip.com",
+	"maildrop.cc",
+	"emalupe.com",
+	"catchmail.io",
+	"guerrillamail.com",
+	"guerrillamailblock.com",
+	"guerrillamail.net",
+	"guerrillamail.org",
+	"guerrillamail.info",
+	"guerrillamail.biz",
+	"guerrillamail.de",
+	"sharklasers.com",
+	"grr.la",
+	"pokemail.net",
+	"spam4.me",
+	"auroracovia.com",
+	"guidemaxima.com",
+	"inovel26.com",
+	"imagesthere.com",
+	"yzcalo.com",
+	"ooynib.com",
+	"ozsaip.com",
+	"gmeenramy.com",
+	"olipii.com",
+	"lnovic.com",
+}
 var EmailDomainWhitelist = []string{
 	"gmail.com",
 	"163.com",
@@ -118,6 +148,38 @@ var EmailDomainWhitelist = []string{
 	"yahoo.com",
 	"foxmail.com",
 }
+func IsBlockedEmailDomain(email string) bool {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(email)), "@")
+	if len(parts) != 2 {
+		return false
+	}
+	domain := parts[1]
+	for _, blocked := range EmailDomainBlacklist {
+		blocked = strings.ToLower(strings.TrimSpace(blocked))
+		if blocked == "" {
+			continue
+		}
+		if domain == blocked || strings.HasSuffix(domain, "."+blocked) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsGmailPlusAlias is true for Gmail/Googlemail addresses that use a + tag
+// (user+tag@gmail.com). Plain Gmail addresses are not blocked.
+func IsGmailPlusAlias(email string) bool {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(email)), "@")
+	if len(parts) != 2 {
+		return false
+	}
+	domain := parts[1]
+	if domain != "gmail.com" && domain != "googlemail.com" {
+		return false
+	}
+	return strings.Contains(parts[0], "+")
+}
+
 var EmailLoginAuthServerList = []string{
 	"smtp.sendcloud.net",
 	"smtp.azurecomm.net",
@@ -151,6 +213,8 @@ var WeChatAccountQRCodeImageURL = ""
 
 var TurnstileSiteKey = ""
 var TurnstileSecretKey = ""
+var HCaptchaSiteKey = ""
+var HCaptchaSecretKey = ""
 
 var TelegramBotToken = ""
 var TelegramBotName = ""

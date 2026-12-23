@@ -154,7 +154,7 @@ const TopUp = () => {
     setIsSubmitting(true);
     try {
       const res = await API.post('/api/user/topup', {
-        key: redemptionCode,
+        key: String(redemptionCode || '').trim(),
       });
       const { success, message, data } = res.data;
       if (success) {

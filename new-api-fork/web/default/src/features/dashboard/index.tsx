@@ -47,6 +47,12 @@ import {
 
 const route = getRouteApi('/_authenticated/dashboard/$section')
 
+const LazyBalanceQueryPanel = lazy(() =>
+  import('./components/models/balance-query-panel').then((m) => ({
+    default: m.BalanceQueryPanel,
+  }))
+)
+
 const LazyLogStatCards = lazy(() =>
   import('./components/models/log-stat-cards').then((m) => ({
     default: m.LogStatCards,
@@ -257,6 +263,20 @@ export function Dashboard() {
           {activeSection === 'overview' && <OverviewDashboard />}
           {activeSection === 'models' && (
             <>
+              <FadeIn>
+                <Suspense
+                  fallback={
+                    <div className='overflow-hidden rounded-lg border'>
+                      <div className='px-4 py-3.5 sm:px-5 sm:py-4'>
+                        <Skeleton className='h-3.5 w-24' />
+                        <Skeleton className='mt-2 h-7 w-28' />
+                      </div>
+                    </div>
+                  }
+                >
+                  <LazyBalanceQueryPanel />
+                </Suspense>
+              </FadeIn>
               <FadeIn>
                 <Suspense fallback={<LogStatCardsFallback />}>
                   <LazyLogStatCards
