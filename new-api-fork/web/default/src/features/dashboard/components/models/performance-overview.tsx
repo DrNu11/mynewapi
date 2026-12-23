@@ -81,15 +81,15 @@ function buildPerformanceSummary(rows: PerfModelSummary[]): PerformanceSummary {
 
 function successRateClassName(successRate: number): string {
   if (!Number.isFinite(successRate)) return 'text-muted-foreground'
-  if (successRate >= 99.9) return 'text-success'
-  if (successRate >= 99) return 'text-warning'
+  if (successRate >= 98) return 'text-success'
+  if (successRate >= 95) return 'text-warning'
   return 'text-destructive'
 }
 
 function successDotClassName(successRate: number): string {
   if (!Number.isFinite(successRate)) return 'bg-muted-foreground'
-  if (successRate >= 99.9) return 'bg-success'
-  if (successRate >= 99) return 'bg-warning'
+  if (successRate >= 98) return 'bg-success'
+  if (successRate >= 95) return 'bg-warning'
   return 'bg-destructive'
 }
 

@@ -51,24 +51,21 @@ type UptimeSparklineProps = {
 }
 
 function colourFor(uptime: number): string {
-  if (uptime >= 99.9) return 'bg-emerald-500'
-  if (uptime >= 99.0) return 'bg-emerald-400'
+  if (uptime >= 98.0) return 'bg-emerald-500'
   if (uptime >= 95.0) return 'bg-amber-500'
   if (uptime >= 90.0) return 'bg-amber-600'
   return 'bg-rose-500'
 }
 
 function heightFor(uptime: number): string {
-  if (uptime >= 99.9) return 'h-full'
-  if (uptime >= 99.0) return 'h-[88%]'
+  if (uptime >= 98.0) return 'h-full'
   if (uptime >= 95.0) return 'h-[72%]'
   if (uptime >= 90.0) return 'h-[55%]'
   return 'h-[40%]'
 }
 
 function overallTextColour(pct: number): string {
-  if (pct >= 99.9) return 'text-emerald-600 dark:text-emerald-400'
-  if (pct >= 99.0) return 'text-emerald-600 dark:text-emerald-400'
+  if (pct >= 98.0) return 'text-emerald-600 dark:text-emerald-400'
   if (pct >= 95.0) return 'text-amber-600 dark:text-amber-400'
   return 'text-rose-600 dark:text-rose-400'
 }

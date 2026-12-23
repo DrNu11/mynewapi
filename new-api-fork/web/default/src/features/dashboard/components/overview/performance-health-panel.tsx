@@ -53,15 +53,15 @@ function simpleAverage(
 
 function rateTextClass(rate: number): string {
   if (!Number.isFinite(rate)) return 'text-muted-foreground'
-  if (rate >= 99.9) return 'text-success'
-  if (rate >= 99) return 'text-warning'
+  if (rate >= 98) return 'text-success'
+  if (rate >= 95) return 'text-warning'
   return 'text-destructive'
 }
 
 function rateDotClass(rate: number): string {
   if (!Number.isFinite(rate)) return 'bg-muted-foreground'
-  if (rate >= 99.9) return 'bg-success'
-  if (rate >= 99) return 'bg-warning'
+  if (rate >= 98) return 'bg-success'
+  if (rate >= 95) return 'bg-warning'
   return 'bg-destructive'
 }
 

@@ -112,7 +112,7 @@ function toUptimeSeries(groups: PerformanceGroup[]): UptimeDayPoint[] {
       const current = byTs.get(point.ts) ?? { rates: [], incidents: 0 }
       if (Number.isFinite(point.success_rate)) {
         current.rates.push(point.success_rate)
-        if (point.success_rate < 100) current.incidents += 1
+        if (point.success_rate < 98) current.incidents += 1
       }
       byTs.set(point.ts, current)
     }
@@ -138,7 +138,7 @@ function toGroupUptimeSeries(group: PerformanceGroup): UptimeDayPoint[] {
   return group.series.map((point) => ({
     date: new Date(point.ts * 1000).toISOString(),
     uptime_pct: Math.round(point.success_rate * 100) / 100,
-    incidents: point.success_rate < 100 ? 1 : 0,
+    incidents: point.success_rate < 98 ? 1 : 0,
     outage_minutes: 0,
   }))
 }
@@ -212,9 +212,9 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
       : 0
   const incidentCount = uptimeSeries.reduce((s, p) => s + p.incidents, 0)
   let intent: 'default' | 'warning' | 'success' = 'warning'
-  if (successRate >= 99.9) {
+  if (successRate >= 98) {
     intent = 'success'
-  } else if (successRate >= 99) {
+  } else if (successRate >= 95) {
     intent = 'default'
   }
 

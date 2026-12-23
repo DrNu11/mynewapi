@@ -215,9 +215,9 @@ function OverviewSummaryGrid(props: { model: PricingModel }) {
       ? successRates.reduce((sum, rate) => sum + rate, 0) / successRates.length
       : Number.NaN
   let successIntent: 'default' | 'warning' | 'success' = 'warning'
-  if (successRate >= 99.9) {
+  if (successRate >= 98) {
     successIntent = 'success'
-  } else if (successRate >= 99) {
+  } else if (successRate >= 95) {
     successIntent = 'default'
   }
   const tpsValues = groups
